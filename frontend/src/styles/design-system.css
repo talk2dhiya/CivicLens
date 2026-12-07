@@ -1,0 +1,391 @@
+/* ==========================================================================
+   CivicLens Design System Foundation
+   Editorial, understated civic information platform tokens and shared primitives.
+   ========================================================================== */
+
+:root {
+  /* Core Brand Identity */
+  --cl-forest: #163323;
+  --cl-forest-hover: #1f4530;
+  --cl-forest-light: #234d35;
+  --cl-sage: #2d5a3f;
+  --cl-sage-tint: #eef4f0;
+  --cl-parchment: #f7f5f0;
+
+  /* Supporting Neutral Palette */
+  --cl-surface: #ffffff;
+  --cl-surface-muted: #f5f2eb;
+  --cl-surface-sand: #e9e5dc;
+  --cl-surface-sand-hover: #ded8cb;
+  --cl-border: #e2ded4;
+  --cl-border-subtle: #ece8df;
+  --cl-border-strong: #cfc9bc;
+
+  /* Ink / Text Hierarchy */
+  --cl-text: #1a261d;
+  --cl-text-muted: #5d6b60;
+  --cl-text-subtle: #78847a;
+
+  /* Semantic Status & Priority Palette */
+  --cl-success: #166534;
+  --cl-success-tint: #eef6f0;
+  --cl-success-border: #c8e1cf;
+  --cl-warning: #854d0e;
+  --cl-warning-tint: #fef3c7;
+  --cl-warning-border: #fde68a;
+  --cl-info: #1e40af;
+  --cl-info-tint: #eff6ff;
+  --cl-info-border: #bfdbfe;
+  --cl-danger: #991b1b;
+  --cl-danger-tint: #fee2e2;
+  --cl-danger-border: #fecaca;
+  --cl-high: #9a3412;
+  --cl-high-tint: #ffedd5;
+  --cl-high-border: #fed7aa;
+
+  /* Legacy Variable Aliases (ensures all existing components resolve cleanly) */
+  --color-primary: var(--cl-forest);
+  --color-primary-hover: var(--cl-forest-hover);
+  --color-primary-light: var(--cl-forest-light);
+  --color-accent: var(--cl-sage);
+  --color-accent-tint: var(--cl-sage-tint);
+  --color-bg: var(--cl-parchment);
+  --color-surface: var(--cl-surface);
+  --color-border: var(--cl-border);
+  --color-border-subtle: var(--cl-border-subtle);
+  --color-text: var(--cl-text);
+  --color-text-main: var(--cl-text);
+  --color-text-muted: var(--cl-text-muted);
+  --color-danger: var(--cl-danger);
+  --color-danger-tint: var(--cl-danger-tint);
+  --color-warning: var(--cl-warning);
+  --color-warning-tint: var(--cl-warning-tint);
+  --color-success: var(--cl-success);
+  --color-success-tint: var(--cl-success-tint);
+
+  /* Typography */
+  --cl-font-serif: Georgia, 'Times New Roman', serif;
+  --cl-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-serif: var(--cl-font-serif);
+  --font-sans: var(--cl-font-sans);
+
+  /* Geometry & Borders */
+  --cl-radius: 4px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --cl-shadow-sm: 0 1px 3px rgba(22, 51, 35, 0.04);
+  --cl-shadow-md: 0 4px 16px rgba(22, 51, 35, 0.06);
+
+  /* Spacing Scale */
+  --cl-space-1: 4px;
+  --cl-space-2: 8px;
+  --cl-space-3: 12px;
+  --cl-space-4: 16px;
+  --cl-space-5: 20px;
+  --cl-space-6: 24px;
+  --cl-space-8: 32px;
+
+  /* Motion */
+  --cl-transition: 150ms ease;
+}
+
+/* ==========================================================================
+   Typography Hierarchy
+   ========================================================================== */
+.cl-heading-page {
+  font-family: var(--cl-font-serif);
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--cl-forest);
+  line-height: 1.22;
+  margin: 0 0 var(--cl-space-1) 0;
+}
+
+.cl-heading-section {
+  font-family: var(--cl-font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--cl-forest);
+  line-height: 1.3;
+  margin: 0 0 var(--cl-space-3) 0;
+}
+
+.cl-heading-card {
+  font-family: var(--cl-font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--cl-forest);
+  line-height: 1.35;
+  margin: 0;
+}
+
+.cl-text-muted {
+  font-size: 14px;
+  color: var(--cl-text-muted);
+  line-height: 1.55;
+}
+
+.cl-label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--cl-forest);
+  margin-bottom: var(--cl-space-1);
+}
+
+.cl-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Surfaces & Dividers
+   ========================================================================== */
+.cl-surface {
+  background-color: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+  box-shadow: var(--cl-shadow-sm);
+}
+
+.cl-surface-muted {
+  background-color: var(--cl-surface-muted);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+}
+
+.cl-divider {
+  border: 0;
+  border-top: 1px solid var(--cl-border);
+  margin: var(--cl-space-4) 0;
+}
+
+/* ==========================================================================
+   Buttons & Interactive States
+   ========================================================================== */
+.cl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  font-family: var(--cl-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid transparent;
+  border-radius: var(--cl-radius);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--cl-transition), color var(--cl-transition), border-color var(--cl-transition);
+}
+
+.cl-btn:focus-visible {
+  outline: 2px solid var(--cl-sage);
+  outline-offset: 2px;
+}
+
+.cl-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cl-btn-sm {
+  padding: 7px 14px;
+  font-size: 14px;
+}
+
+.cl-btn-primary {
+  background-color: var(--cl-forest);
+  color: #ffffff;
+}
+
+.cl-btn-primary:hover:not(:disabled) {
+  background-color: var(--cl-forest-hover);
+}
+
+.cl-btn-secondary {
+  background-color: var(--cl-surface-sand);
+  color: var(--cl-forest);
+}
+
+.cl-btn-secondary:hover:not(:disabled) {
+  background-color: var(--cl-surface-sand-hover);
+}
+
+.cl-btn-danger {
+  background-color: var(--cl-danger-tint);
+  color: var(--cl-danger);
+  border-color: var(--cl-danger-border);
+}
+
+.cl-btn-danger:hover:not(:disabled) {
+  background-color: #fecaca;
+}
+
+.cl-btn-ghost {
+  background-color: transparent;
+  color: var(--cl-text-muted);
+}
+
+.cl-btn-ghost:hover:not(:disabled) {
+  background-color: var(--cl-surface-muted);
+  color: var(--cl-forest);
+}
+
+/* ==========================================================================
+   Form Inputs
+   ========================================================================== */
+.cl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--cl-space-4);
+}
+
+.cl-input,
+.cl-select,
+.cl-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font-family: var(--cl-font-sans);
+  font-size: 15px;
+  color: var(--cl-text);
+  background-color: var(--cl-parchment);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+  transition: border-color var(--cl-transition), background-color var(--cl-transition);
+}
+
+.cl-input:focus,
+.cl-select:focus,
+.cl-textarea:focus {
+  outline: none;
+  border-color: var(--cl-sage);
+  background-color: var(--cl-surface);
+  box-shadow: 0 0 0 2px rgba(45, 90, 63, 0.12);
+}
+
+.cl-input:disabled,
+.cl-select:disabled,
+.cl-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Tables, Alerts, Modals & States
+   ========================================================================== */
+.cl-table-wrap {
+  background-color: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+  overflow-x: auto;
+  box-shadow: var(--cl-shadow-sm);
+}
+
+.cl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+
+.cl-table th {
+  background-color: var(--cl-surface-muted);
+  color: var(--cl-forest);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cl-border);
+}
+
+.cl-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cl-border-subtle);
+  vertical-align: middle;
+}
+
+.cl-table tbody tr:hover {
+  background-color: #fbf9f5;
+}
+
+.cl-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cl-alert {
+  padding: 13px 16px;
+  border-radius: var(--cl-radius);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  border: 1px solid var(--cl-border);
+}
+
+.cl-alert-success {
+  background-color: var(--cl-success-tint);
+  color: var(--cl-success);
+  border-color: var(--cl-success-border);
+}
+
+.cl-alert-error {
+  background-color: var(--cl-danger-tint);
+  color: var(--cl-danger);
+  border-color: var(--cl-danger-border);
+}
+
+.cl-alert-warning {
+  background-color: #fdfaf3;
+  color: #78350f;
+  border-color: #ebd9b8;
+  border-left: 4px solid #b45309;
+}
+
+.cl-alert-info {
+  background-color: var(--cl-info-tint);
+  color: var(--cl-info);
+  border-color: var(--cl-info-border);
+}
+
+.cl-empty-state,
+.cl-loading-state {
+  background-color: var(--cl-surface);
+  border: 1px dashed var(--cl-border-strong);
+  border-radius: var(--cl-radius);
+  padding: var(--cl-space-8) var(--cl-space-6);
+  text-align: center;
+  color: var(--cl-text-muted);
+}
+
+.cl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(22, 51, 35, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  padding: var(--cl-space-4);
+}
+
+.cl-modal {
+  background-color: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+  box-shadow: var(--cl-shadow-md);
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: var(--cl-space-6);
+}
+
+.cl-dropdown {
+  background-color: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius);
+  box-shadow: var(--cl-shadow-md);
+}

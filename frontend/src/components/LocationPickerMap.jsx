@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet'
+import React, { useEffect, useMemo, useState } from 'react'
+import { MapContainer, TileLayer, Marker, Circle, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -40,12 +40,12 @@ function MapClickHandler({ onSelectLocation }) {
   return null
 }
 
-// Controller to auto-pan when coordinates update from outside (e.g. GPS)
+// Controller to auto-pan when coordinates update from outside (e.g. GPS, search, EXIF)
 function MapCenterController({ center, zoom }) {
   const map = useMap()
   useEffect(() => {
     if (center && center[0] !== undefined && center[1] !== undefined) {
-      map.flyTo(center, zoom || 15, { duration: 1 })
+      map.flyTo(center, zoom || 15, { duration: 0.8 })
     }
   }, [center, zoom, map])
   return null
@@ -54,13 +54,23 @@ function MapCenterController({ center, zoom }) {
 export default function LocationPickerMap({
   latitude,
   longitude,
+  accuracyMeters = null,
   onChange,
-  defaultCenter = [12.9165, 79.1325], // Default configurable Vellore placeholder
-  defaultZoom = 13,
+  defaultCenter = [
+    Number(import.meta.env.VITE_MAP_CENTER_LAT) || 12.9165,
+    Number(import.meta.env.VITE_MAP_CENTER_LNG) || 79.1325,
+  ],
+  defaultZoom = Number(import.meta.env.VITE_MAP_DEFAULT_ZOOM) || 13,
 }) {
   const hasCoords = latitude !== null && longitude !== null && !isNaN(latitude) && !isNaN(longitude)
   const currentPos = hasCoords ? [Number(latitude), Number(longitude)] : defaultCenter
   const pinIcon = useMemo(() => createPickerIcon(), [])
+
+  const [searchText, setSearchText] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [searchResults, setSearchResults] = useState([])
+  const [searchFeedback, setSearchFeedback] = useState('')
+  const [showDropdown, setShowDropdown] = useState(false)
 
   const handleMarkerDragEnd = (e) => {
     const latlng = e.target.getLatLng()
@@ -70,18 +80,121 @@ export default function LocationPickerMap({
     })
   }
 
+  const handleAddressSearch = async () => {
+    const query = searchText.trim()
+    if (query.length < 2) {
+      setSearchFeedback('Enter at least 2 characters to search an address or landmark.')
+      setSearchResults([])
+      setShowDropdown(false)
+      return
+    }
+
+    setSearching(true)
+    setSearchFeedback('')
+    try {
+      const res = await fetch(`/api/v1/geocode/search?q=${encodeURIComponent(query)}&limit=5`)
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.detail || 'Address search failed.')
+      }
+      if (data.unavailable) {
+        setSearchFeedback('Address lookup service is temporarily unavailable. You can still click the map directly.')
+        setSearchResults([])
+        setShowDropdown(false)
+      } else if (!data.results || data.results.length === 0) {
+        setSearchFeedback('No matching locations found. Try a broader street or area name.')
+        setSearchResults([])
+        setShowDropdown(false)
+      } else {
+        setSearchResults(data.results)
+        setShowDropdown(true)
+      }
+    } catch (err) {
+      setSearchFeedback(err.message || 'Unable to search address right now.')
+      setSearchResults([])
+      setShowDropdown(false)
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const handleSelectSearchResult = (item) => {
+    setSearchText(item.label)
+    setShowDropdown(false)
+    setSearchFeedback('')
+    onChange({
+      lat: item.latitude,
+      lng: item.longitude,
+      label: item.label,
+    })
+  }
+
   return (
     <div className="location-picker-container">
+      {/* Forward Geocoding Search Bar */}
+      <div className="picker-search-wrapper">
+        <div className="picker-search-row">
+          <input
+            type="text"
+            className="cl-input picker-search-input"
+            placeholder="Find address, street, or landmark..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                handleAddressSearch()
+              }
+            }}
+            aria-label="Search address, street, or landmark"
+          />
+          <button
+            type="button"
+            className="cl-btn cl-btn-primary cl-btn-sm picker-search-btn"
+            onClick={handleAddressSearch}
+            disabled={searching}
+          >
+            {searching ? 'Searching...' : 'Find Address'}
+          </button>
+        </div>
+
+        {showDropdown && searchResults.length > 0 && (
+          <div className="picker-search-results" role="listbox">
+            {searchResults.map((item, idx) => (
+              <button
+                key={`${item.latitude}-${item.longitude}-${idx}`}
+                type="button"
+                className="picker-search-result-item"
+                onClick={() => handleSelectSearchResult(item)}
+              >
+                <span className="picker-result-title">{item.label}</span>
+                <span className="picker-result-sub">{item.display_name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {searchFeedback && (
+          <div className="picker-search-feedback">{searchFeedback}</div>
+        )}
+      </div>
+
       <div className="picker-map-help">
         <span>Click anywhere on the map or drag the pin to set the exact issue location.</span>
         {hasCoords && (
-          <span className="picker-coords-badge">
+          <span className="picker-coords-badge cl-tabular">
             {latitude}, {longitude}
           </span>
         )}
       </div>
 
-      <div style={{ height: '260px', width: '100%', borderRadius: '8px', overflow: 'hidden', border: '1px solid #d1d5db' }}>
+      {hasCoords && accuracyMeters !== null && accuracyMeters > 100 && (
+        <div className="picker-accuracy-hint">
+          Location accuracy is approximate (±{Math.round(accuracyMeters)}m). Drag the pin or search your street for exact placement.
+        </div>
+      )}
+
+      <div className="picker-map-frame">
         <MapContainer
           center={currentPos}
           zoom={hasCoords ? 15 : defaultZoom}
@@ -96,6 +209,20 @@ export default function LocationPickerMap({
           <MapClickHandler onSelectLocation={onChange} />
           {hasCoords && (
             <MapCenterController center={currentPos} zoom={15} />
+          )}
+
+          {hasCoords && accuracyMeters !== null && accuracyMeters > 0 && (
+            <Circle
+              center={currentPos}
+              radius={accuracyMeters}
+              pathOptions={{
+                color: '#2d5a3f',
+                fillColor: '#2d5a3f',
+                fillOpacity: 0.12,
+                weight: 1,
+                dashArray: '4, 4',
+              }}
+            />
           )}
 
           {hasCoords && (

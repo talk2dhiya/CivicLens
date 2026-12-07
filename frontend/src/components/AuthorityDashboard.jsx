@@ -1,7 +1,21 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import ResolutionEvidenceModal from './ResolutionEvidenceModal'
 
 const STATUS_ORDER = ['Pending', 'Acknowledged', 'In Progress', 'Resolved', 'Rejected']
+const PRIORITY_ORDER = ['Critical', 'High', 'Medium', 'Low']
+
+function getPriorityClass(priority) {
+  switch (priority) {
+    case 'Critical':
+      return 'priority-critical'
+    case 'High':
+      return 'priority-high'
+    case 'Medium':
+      return 'priority-medium'
+    default:
+      return 'priority-low'
+  }
+}
 
 const DEPARTMENT_TO_CATEGORY = {
   'Roads & Infrastructure': 'Road Damage / Potholes',
@@ -51,38 +65,54 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
   // Filter state
   const [filterMyDeptOnly, setFilterMyDeptOnly] = useState(hasSpecificDept)
   const [filterStatus, setFilterStatus] = useState('ALL')
+  const [filterPriority, setFilterPriority] = useState('ALL')
+  const [sortBy, setSortBy] = useState('priority')
   const [searchQuery, setSearchQuery] = useState('')
 
   // Data states
   const [stats, setStats] = useState(null)
+  const [statsLoading, setStatsLoading] = useState(true)
+  const [statsError, setStatsError] = useState('')
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
+  const [queueError, setQueueError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
+
+  // Potential duplicates state
+  const [dupSuggestions, setDupSuggestions] = useState([])
+  const [dupLoading, setDupLoading] = useState(true)
+  const [dupError, setDupError] = useState('')
+  const isFetchingDupRef = useRef(false)
 
   // Resolution modal state
   const [resolvingReport, setResolvingReport] = useState(null)
 
   // Fetch KPI statistics
   const fetchStats = useCallback(async () => {
+    setStatsLoading(true)
+    setStatsError('')
     try {
       const deptParam = filterMyDeptOnly && officerDept ? `?department=${encodeURIComponent(officerDept)}` : ''
       const res = await fetch(`/api/v1/statistics/summary${deptParam}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-      if (res.ok) {
-        const data = await res.json()
-        setStats(data)
+      if (!res.ok) {
+        throw new Error('Failed to load operational statistics.')
       }
-    } catch {
-      // Ignore background fetch error
+      const data = await res.json()
+      setStats(data)
+    } catch (err) {
+      setStatsError(err.message || 'Unable to load operational statistics.')
+    } finally {
+      setStatsLoading(false)
     }
   }, [filterMyDeptOnly, officerDept, token])
 
-  // Fetch triage reports queue
+  // Fetch review reports queue
   const fetchQueue = useCallback(async () => {
     setLoading(true)
-    setActionError('')
+    setQueueError('')
     try {
       const params = new URLSearchParams()
       if (filterMyDeptOnly && officerDept && DEPARTMENT_TO_CATEGORY[officerDept]) {
@@ -91,26 +121,81 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
       if (filterStatus !== 'ALL') {
         params.append('status', filterStatus)
       }
+      if (filterPriority !== 'ALL') {
+        params.append('priority', filterPriority)
+      }
+      if (sortBy) {
+        params.append('sort_by', sortBy)
+      }
       if (searchQuery.trim()) {
         params.append('search', searchQuery.trim())
       }
       params.append('limit', '100')
 
       const res = await fetch(`/api/v1/reports?${params.toString()}`)
-      if (!res.ok) throw new Error('Failed to load department triage queue.')
+      if (!res.ok) throw new Error('Failed to load department review queue.')
       const data = await res.json()
       setReports(data.reports || [])
     } catch (err) {
-      setActionError(err.message || 'Error loading report queue.')
+      setQueueError(err.message || 'Error loading report queue.')
     } finally {
       setLoading(false)
     }
-  }, [filterMyDeptOnly, officerDept, filterStatus, searchQuery])
+  }, [filterMyDeptOnly, officerDept, filterStatus, filterPriority, sortBy, searchQuery])
+
+  const fetchDuplicateSuggestions = useCallback(
+    async ({ silent = false } = {}) => {
+      if (isFetchingDupRef.current) return
+      isFetchingDupRef.current = true
+      if (!silent) {
+        setDupLoading(true)
+      }
+      setDupError('')
+      try {
+        const params = new URLSearchParams()
+        if (filterMyDeptOnly && officerDept) {
+          params.set('department', officerDept)
+        }
+        params.set('limit', '25')
+        const res = await fetch(`/api/v1/reports/duplicate-suggestions?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) {
+          let detail = 'Failed to load potential duplicate suggestions.'
+          try {
+            const errData = await res.json()
+            if (errData?.detail) detail = errData.detail
+          } catch {
+            // ignore json parse error
+          }
+          throw new Error(detail)
+        }
+        const data = await res.json()
+        setDupSuggestions(Array.isArray(data.suggestions) ? data.suggestions : [])
+      } catch (err) {
+        setDupError(err.message || 'Unable to load potential duplicates.')
+      } finally {
+        isFetchingDupRef.current = false
+        if (!silent) {
+          setDupLoading(false)
+        }
+      }
+    },
+    [filterMyDeptOnly, officerDept, token]
+  )
 
   useEffect(() => {
     fetchStats()
     fetchQueue()
-  }, [fetchStats, fetchQueue])
+    fetchDuplicateSuggestions()
+  }, [fetchStats, fetchQueue, fetchDuplicateSuggestions])
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      fetchDuplicateSuggestions({ silent: true })
+    }, 30000)
+    return () => clearInterval(intervalId)
+  }, [fetchDuplicateSuggestions])
 
   // Quick transition action handler (Acknowledge, Start Work, Reject, Reopen)
   const handleQuickTransition = async (reportId, targetStatus) => {
@@ -155,17 +240,21 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
       {/* Top Header */}
       <div className="ops-header-section">
         <div className="ops-header-titles">
-          <h2 className="ops-title">Operations Dashboard</h2>
+          <h1 className="cl-heading-page">Operations Dashboard</h1>
           <div className="ops-meta-row">
             <span>Officer: <strong>{currentUser?.display_name || 'Staff'}</strong></span>
-            <span className="ops-meta-dot">•</span>
+            <span className="ops-meta-dot" aria-hidden="true">&middot;</span>
             <span>Department: <strong>{officerDept || 'Central Administration'}</strong></span>
+            <span className="ops-meta-dot" aria-hidden="true">&middot;</span>
+            <span>
+              Scope: <strong>{hasSpecificDept && filterMyDeptOnly ? officerDept : 'Citywide Queue'}</strong>
+            </span>
           </div>
         </div>
 
         <div className="ops-header-actions">
           {hasSpecificDept && (
-            <div className="ops-dept-toggle">
+            <div className="ops-dept-toggle" role="group" aria-label="Queue scope">
               <button
                 type="button"
                 className={`ops-toggle-btn ${filterMyDeptOnly ? 'active' : ''}`}
@@ -184,10 +273,11 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
           )}
           <button
             type="button"
-            className="ops-refresh-btn"
+            className="cl-btn cl-btn-secondary cl-btn-sm"
             onClick={() => {
               fetchStats()
               fetchQueue()
+              fetchDuplicateSuggestions()
             }}
             disabled={loading}
           >
@@ -196,61 +286,65 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
         </div>
       </div>
 
-      {actionSuccess && <div className="ops-alert ops-alert-success">{actionSuccess}</div>}
-      {actionError && <div className="ops-alert ops-alert-error">{actionError}</div>}
+      {actionSuccess && <div className="cl-alert cl-alert-success ops-alert-gap">{actionSuccess}</div>}
+      {actionError && <div className="cl-alert cl-alert-error ops-alert-gap">{actionError}</div>}
+      {statsError && (
+        <div className="cl-alert cl-alert-error ops-alert-gap ops-alert-row">
+          <span>{statsError}</span>
+          <button type="button" className="cl-btn cl-btn-secondary cl-btn-sm" onClick={fetchStats}>
+            Retry
+          </button>
+        </div>
+      )}
 
-      {/* KPI Metric Cards */}
-      <div className="ops-kpi-grid">
+      {/* KPI Metric Strip */}
+      <div className="ops-kpi-grid" aria-busy={statsLoading}>
         <div className="ops-kpi-card">
-          <div className="ops-kpi-num">{stats?.total_reports ?? '--'}</div>
-          <div className="ops-kpi-label">Total Assigned Reports</div>
+          <div className="ops-kpi-num cl-tabular">{statsLoading && !stats ? '--' : stats?.total_reports ?? '--'}</div>
+          <div className="ops-kpi-label">Total Assigned</div>
         </div>
         <div className="ops-kpi-card ops-kpi-pending">
-          <div className="ops-kpi-num">{stats?.status_counts?.Pending ?? '--'}</div>
-          <div className="ops-kpi-label">Pending Initial Review</div>
+          <div className="ops-kpi-num cl-tabular">{statsLoading && !stats ? '--' : stats?.status_counts?.Pending ?? '--'}</div>
+          <div className="ops-kpi-label">Pending Review</div>
         </div>
         <div className="ops-kpi-card ops-kpi-progress">
-          <div className="ops-kpi-num">
-            {(stats?.status_counts?.['In Progress'] ?? 0) + (stats?.status_counts?.Acknowledged ?? 0)}
+          <div className="ops-kpi-num cl-tabular">
+            {statsLoading && !stats
+              ? '--'
+              : (stats?.status_counts?.['In Progress'] ?? 0) + (stats?.status_counts?.Acknowledged ?? 0)}
           </div>
           <div className="ops-kpi-label">Active Remediation</div>
         </div>
         <div className="ops-kpi-card ops-kpi-resolved">
-          <div className="ops-kpi-num">{stats?.status_counts?.Resolved ?? '--'}</div>
+          <div className="ops-kpi-num cl-tabular">{statsLoading && !stats ? '--' : stats?.status_counts?.Resolved ?? '--'}</div>
           <div className="ops-kpi-label">Verified Resolved</div>
         </div>
-        <div className="ops-kpi-card">
-          <div className="ops-kpi-num">
-            {stats?.average_resolution_hours !== null && stats?.average_resolution_hours !== undefined
-              ? `${stats.average_resolution_hours}h`
-              : '--'}
-          </div>
-          <div className="ops-kpi-label">Avg Turnaround Time</div>
-        </div>
         <div className="ops-kpi-card ops-kpi-hotspot">
-          <div className="ops-kpi-num">{stats?.active_hotspots_count ?? '--'}</div>
+          <div className="ops-kpi-num cl-tabular">{statsLoading && !stats ? '--' : stats?.active_hotspots_count ?? '--'}</div>
           <div className="ops-kpi-label">Active Hotspot Clusters</div>
         </div>
       </div>
 
       {/* Review Queue Filter Toolbar */}
-      <div className="ops-toolbar">
+      <div className="cl-surface ops-toolbar">
         <div className="ops-search-box">
           <input
             type="text"
-            className="ops-search-input"
-            placeholder="Search location or keywords..."
+            className="cl-input"
+            placeholder="Search location, keywords, or #ID..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search queue"
           />
         </div>
         <div className="ops-filter-select-box">
           <select
-            className="ops-filter-select"
+            className="cl-select"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
+            aria-label="Filter by status"
           >
-            <option value="ALL">All Triage Statuses</option>
+            <option value="ALL">All Statuses</option>
             {STATUS_ORDER.map((st) => (
               <option key={st} value={st}>
                 {st}
@@ -258,39 +352,81 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
             ))}
           </select>
         </div>
-        <div className="ops-count-box">
+        <div className="ops-filter-select-box">
+          <select
+            className="cl-select"
+            value={filterPriority}
+            onChange={(e) => setFilterPriority(e.target.value)}
+            aria-label="Filter by priority"
+          >
+            <option value="ALL">All Priorities</option>
+            {PRIORITY_ORDER.map((pr) => (
+              <option key={pr} value={pr}>
+                {pr} Priority
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="ops-filter-select-box">
+          <select
+            className="cl-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Sort reports"
+          >
+            <option value="priority">Sort: Highest Priority</option>
+            <option value="newest">Sort: Newest First</option>
+          </select>
+        </div>
+        <div className="ops-count-box cl-tabular">
           Showing {reports.length} {reports.length === 1 ? 'issue' : 'issues'}
         </div>
       </div>
 
-      {/* Triage Queue Table */}
+      {/* Complaints Queue Table */}
       {loading ? (
-        <div className="ops-empty-state">
-          <h3>Loading department review queue...</h3>
+        <div className="cl-loading-state">
+          <h3 className="cl-heading-section" style={{ marginBottom: '4px' }}>
+            Loading department review queue...
+          </h3>
+        </div>
+      ) : queueError ? (
+        <div className="cl-alert cl-alert-error ops-alert-gap ops-alert-row">
+          <span>{queueError}</span>
+          <button type="button" className="cl-btn cl-btn-secondary cl-btn-sm" onClick={fetchQueue}>
+            Retry
+          </button>
         </div>
       ) : reports.length === 0 ? (
-        <div className="ops-empty-state">
-          <h3>Queue is clear</h3>
-          <p>There are no outstanding reports matching your active filters.</p>
+        <div className="cl-empty-state">
+          <h3 className="cl-heading-section" style={{ marginBottom: '6px' }}>
+            Queue is clear
+          </h3>
+          <p className="cl-text-muted" style={{ margin: 0 }}>
+            {filterStatus !== 'ALL' || filterPriority !== 'ALL' || searchQuery.trim()
+              ? 'There are no reports matching your active filters.'
+              : 'There are no reports in this queue.'}
+          </p>
         </div>
       ) : (
-        <div className="ops-table-wrapper">
-          <table className="ops-table">
+        <div className="cl-table-wrap ops-table-wrapper">
+          <table className="cl-table ops-table">
             <thead>
               <tr>
-                <th style={{ width: '60px' }}>ID</th>
-                <th style={{ width: '70px' }}>Photo</th>
-                <th>Category and Location</th>
-                <th style={{ width: '130px' }}>Status</th>
-                <th style={{ width: '140px' }}>Submitted</th>
-                <th style={{ width: '240px' }}>Actions</th>
+                <th style={{ width: '64px' }}>ID</th>
+                <th style={{ width: '68px' }}>Photo</th>
+                <th>Issue &amp; Location</th>
+                <th style={{ width: '118px' }}>Priority</th>
+                <th style={{ width: '126px' }}>Status</th>
+                <th style={{ width: '148px' }}>Submitted</th>
+                <th style={{ width: '250px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {reports.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <span className="ops-id-badge">#{r.id}</span>
+                    <span className="ops-id-badge cl-tabular">#{r.id}</span>
                   </td>
                   <td>
                     {r.image_path ? (
@@ -306,6 +442,24 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
                   <td>
                     <div className="ops-category-name">{r.category}</div>
                     <div className="ops-location-text">{r.location_text}</div>
+                    {r.description && (
+                      <div className="ops-desc-snippet" title={r.description}>
+                        {r.description.length > 90 ? `${r.description.slice(0, 87)}...` : r.description}
+                      </div>
+                    )}
+                    {r.duplicate_of_report_id && (
+                      <div className="ops-duplicate-tag cl-tabular">
+                        Confirmed Duplicate of #{r.duplicate_of_report_id}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`priority-badge ${getPriorityClass(r.priority)}`}>
+                      {r.priority || 'Low'}
+                    </span>
+                    {r.priority_source === 'manual_override' && (
+                      <div className="ops-priority-manual">Manual</div>
+                    )}
                   </td>
                   <td>
                     <span className={`status-badge ${getStatusClass(r.status)}`}>
@@ -391,6 +545,115 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
           </table>
         </div>
       )}
+
+      {/* Potential Duplicates Section */}
+      <section className="ops-dup-section" aria-label="Potential Duplicates" style={{ marginTop: 'var(--cl-space-5, 20px)' }}>
+        <div className="ops-dup-header">
+          <div className="ops-dup-title-row">
+            <h2 className="ops-dup-heading">Potential Duplicates</h2>
+            <span className="ops-dup-count">{dupSuggestions.length}</span>
+          </div>
+          <p className="ops-dup-note">
+            Suggestions only — inspect both reports in Issue Details before linking as duplicate or dismissing.
+          </p>
+        </div>
+
+        {dupLoading && dupSuggestions.length === 0 ? (
+          <div className="ops-dup-state">Scanning active reports for potential duplicates...</div>
+        ) : dupError ? (
+          <div className="cl-alert cl-alert-error ops-dup-error">
+            <span>{dupError}</span>
+            <button
+              type="button"
+              className="ops-dup-retry-btn"
+              onClick={() => fetchDuplicateSuggestions()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : dupSuggestions.length === 0 ? (
+          <div className="ops-dup-empty">No potential duplicate reports awaiting review.</div>
+        ) : (
+          <div className="ops-dup-list">
+            {dupSuggestions.map((pair) => {
+              const dupDesc =
+                pair.duplicate_description && pair.duplicate_description.length > 140
+                  ? `${pair.duplicate_description.slice(0, 137)}...`
+                  : pair.duplicate_description || 'No description provided.'
+              const priDesc =
+                pair.primary_description && pair.primary_description.length > 140
+                  ? `${pair.primary_description.slice(0, 137)}...`
+                  : pair.primary_description || 'No description provided.'
+              const matchPct = Math.round((pair.score || 0) * 100)
+              const reasonSummary =
+                Array.isArray(pair.reasons) && pair.reasons.length > 0
+                  ? pair.reasons.join(' · ')
+                  : pair.distance_meters != null
+                  ? `${Math.round(pair.distance_meters)}m apart`
+                  : `${Math.round((pair.text_similarity || 0) * 100)}% text similarity`
+
+              return (
+                <div
+                  key={`${pair.duplicate_report_id}-${pair.primary_report_id}`}
+                  className="ops-dup-pair-card"
+                >
+                  <div className="ops-dup-pair-meta">
+                    <span className="ops-dup-category-tag">{pair.category}</span>
+                    <span className="ops-dup-score-tag">{matchPct}% match</span>
+                    <span className="ops-dup-reasons">{reasonSummary}</span>
+                  </div>
+
+                  <div className="ops-dup-pair-grid">
+                    <div className="ops-dup-report-box">
+                      <div className="ops-dup-report-top">
+                        <span className="ops-dup-report-id">
+                          Candidate #{pair.duplicate_report_id}
+                        </span>
+                        <span className={`status-badge ${getStatusClass(pair.duplicate_status)}`}>
+                          {pair.duplicate_status}
+                        </span>
+                      </div>
+                      <div className="ops-dup-report-loc">
+                        {pair.duplicate_location || 'Location unspecified'}
+                      </div>
+                      <p className="ops-dup-report-desc">{dupDesc}</p>
+                      <button
+                        type="button"
+                        className="ops-dup-inspect-btn"
+                        onClick={() => onSelectReport?.(pair.duplicate_report_id)}
+                      >
+                        Inspect #{pair.duplicate_report_id}
+                      </button>
+                    </div>
+
+                    <div className="ops-dup-report-box">
+                      <div className="ops-dup-report-top">
+                        <span className="ops-dup-report-id">
+                          Potential Primary #{pair.primary_report_id}
+                        </span>
+                        <span className={`status-badge ${getStatusClass(pair.primary_status)}`}>
+                          {pair.primary_status}
+                        </span>
+                      </div>
+                      <div className="ops-dup-report-loc">
+                        {pair.primary_location || 'Location unspecified'}
+                      </div>
+                      <p className="ops-dup-report-desc">{priDesc}</p>
+                      <button
+                        type="button"
+                        className="ops-dup-inspect-btn ops-dup-inspect-btn-secondary"
+                        onClick={() => onSelectReport?.(pair.primary_report_id)}
+                      >
+                        Inspect #{pair.primary_report_id}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Resolution Proof Evidence Modal */}
       {resolvingReport && (

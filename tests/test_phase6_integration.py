@@ -6,7 +6,7 @@ Simulates the complete municipal lifecycle:
 3. Department-specific dashboard KPIs & triage queue.
 4. Issue progression (Pending -> Acknowledged -> In Progress).
 5. Compulsory resolution proof photo & completion note enforcement.
-6. Public resolution audit timeline & turnaround analytics.
+6. Public resolution audit timeline & summary statistics.
 """
 
 import io
@@ -163,8 +163,7 @@ async def test_full_authority_resolution_lifecycle():
     assert latest_history["new_status"] == "Resolved"
     assert latest_history["evidence_image_path"] == resolved_rep["resolution_image_path"]
 
-    # Step 10: Verify statistics reflect the resolution turnaround
+    # Step 10: Verify statistics reflect the resolved report
     stats_updated = get_statistics_summary_endpoint(department="Roads & Infrastructure")
     assert stats_updated["status_counts"]["Resolved"] >= 1
-    assert stats_updated["average_resolution_hours"] is not None
-    assert stats_updated["average_resolution_hours"] >= 0.0
+    assert "average_resolution_hours" not in stats_updated

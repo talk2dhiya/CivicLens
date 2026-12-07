@@ -109,27 +109,31 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
   return (
     <div className="auth-page-wrapper">
       <div className="auth-page-container">
-        {/* Navigation link back to feed */}
-        <div style={{ marginBottom: '16px' }}>
+        <div className="auth-top-nav">
           <button
             type="button"
-            className="auth-back-link"
+            className="cl-btn cl-btn-secondary cl-btn-sm"
             onClick={onBack}
           >
             Back to Public Feed
           </button>
         </div>
 
-        <div className="auth-card">
+        <div className="cl-surface auth-card">
           <div className="auth-card-header">
-            <h1 className="auth-title">CivicLens</h1>
-            <p className="auth-subtitle">Account Access and Registration</p>
+            <h1 className="cl-heading-page auth-title">CivicLens</h1>
+            <p className="cl-text-muted auth-subtitle">
+              {tab === 'login'
+                ? 'Sign in to report civic issues or manage municipal operations.'
+                : 'Create a citizen account or request municipal authority access.'}
+            </p>
           </div>
 
-          {/* Clean text tabs */}
-          <div className="auth-tabs">
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'login'}
               className={`auth-tab-btn ${tab === 'login' ? 'active' : ''}`}
               onClick={() => handleSwitchTab('login')}
             >
@@ -137,6 +141,8 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'register'}
               className={`auth-tab-btn ${tab === 'register' ? 'active' : ''}`}
               onClick={() => handleSwitchTab('register')}
             >
@@ -144,33 +150,41 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
             </button>
           </div>
 
-          {error && <div className="auth-alert auth-alert-error">{error}</div>}
-          {successMsg && <div className="auth-alert auth-alert-success">{successMsg}</div>}
+          {error && <div className="cl-alert cl-alert-error auth-alert">{error}</div>}
+          {successMsg && <div className="cl-alert cl-alert-success auth-alert">{successMsg}</div>}
 
           {tab === 'login' ? (
             <form onSubmit={handleLogin} className="auth-form">
-              <div className="auth-field">
-                <label htmlFor="auth-email">Email Address</label>
+              <div className="cl-field auth-field">
+                <label htmlFor="auth-email" className="cl-label">
+                  Email Address
+                </label>
                 <input
                   type="email"
                   id="auth-email"
+                  className="cl-input"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
+                  autoComplete="email"
                   required
                   disabled={loading}
                 />
               </div>
 
-              <div className="auth-field">
-                <label htmlFor="auth-password">Password</label>
+              <div className="cl-field auth-field">
+                <label htmlFor="auth-password" className="cl-label">
+                  Password
+                </label>
                 <div className="auth-password-wrapper">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     id="auth-password"
+                    className="cl-input"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
+                    autoComplete="current-password"
                     required
                     disabled={loading}
                   />
@@ -182,12 +196,12 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
                         <line x1="1" y1="1" x2="23" y2="23"></line>
                       </svg>
                     ) : (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                         <circle cx="12" cy="12" r="3"></circle>
                       </svg>
@@ -198,26 +212,25 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
 
               <button
                 type="submit"
-                className="auth-btn-primary"
+                className="cl-btn cl-btn-primary auth-btn-primary"
                 disabled={loading}
               >
                 {loading ? 'Authenticating...' : 'Sign In'}
               </button>
 
-              {/* Demo Credentials Section */}
               <div className="auth-demo-section">
                 <div className="auth-demo-title">Test Accounts (Click to Fill)</div>
                 <div className="auth-demo-grid">
                   <button
                     type="button"
-                    className="auth-demo-btn"
+                    className="cl-btn cl-btn-secondary cl-btn-sm"
                     onClick={() => fillCredentials('admin@civiclens.local', 'Admin123!')}
                   >
                     Administrator
                   </button>
                   <button
                     type="button"
-                    className="auth-demo-btn"
+                    className="cl-btn cl-btn-secondary cl-btn-sm"
                     onClick={() => fillCredentials('citizen@civiclens.local', 'Citizen123!')}
                   >
                     Citizen
@@ -227,10 +240,9 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
             </form>
           ) : (
             <form onSubmit={handleRegister} className="auth-form">
-              {/* Role Selection */}
-              <div className="auth-field">
-                <label>Account Type</label>
-                <div className="auth-role-group">
+              <div className="cl-field auth-field">
+                <span className="cl-label">Account Type</span>
+                <div className="auth-role-group" role="radiogroup" aria-label="Account Type">
                   <label className={`auth-role-option ${role === 'citizen' ? 'selected' : ''}`}>
                     <input
                       type="radio"
@@ -241,7 +253,9 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
                     />
                     <div className="auth-role-text">
                       <span className="auth-role-name">Citizen</span>
-                      <span className="auth-role-desc">Submit neighborhood reports and track status</span>
+                      <span className="auth-role-desc">
+                        Submit neighborhood reports and track status
+                      </span>
                     </div>
                   </label>
 
@@ -255,47 +269,61 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
                     />
                     <div className="auth-role-text">
                       <span className="auth-role-name">Municipal Authority</span>
-                      <span className="auth-role-desc">Department officer account (requires verification)</span>
+                      <span className="auth-role-desc">
+                        Department officer account (requires administrator approval)
+                      </span>
                     </div>
                   </label>
                 </div>
               </div>
 
-              <div className="auth-field">
-                <label htmlFor="reg-name">Full Name</label>
+              <div className="cl-field auth-field">
+                <label htmlFor="reg-name" className="cl-label">
+                  Full Name
+                </label>
                 <input
                   type="text"
                   id="reg-name"
+                  className="cl-input"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Official name or resident name"
+                  autoComplete="name"
                   required
                   disabled={loading}
                 />
               </div>
 
-              <div className="auth-field">
-                <label htmlFor="reg-email">Email Address</label>
+              <div className="cl-field auth-field">
+                <label htmlFor="reg-email" className="cl-label">
+                  Email Address
+                </label>
                 <input
                   type="email"
                   id="reg-email"
+                  className="cl-input"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
+                  autoComplete="email"
                   required
                   disabled={loading}
                 />
               </div>
 
-              <div className="auth-field">
-                <label htmlFor="reg-password">Password (Minimum 6 characters)</label>
+              <div className="cl-field auth-field">
+                <label htmlFor="reg-password" className="cl-label">
+                  Password (Minimum 6 characters)
+                </label>
                 <div className="auth-password-wrapper">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     id="reg-password"
+                    className="cl-input"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Choose a secure password"
+                    autoComplete="new-password"
                     required
                     minLength={6}
                     disabled={loading}
@@ -308,12 +336,12 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
                         <line x1="1" y1="1" x2="23" y2="23"></line>
                       </svg>
                     ) : (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                         <circle cx="12" cy="12" r="3"></circle>
                       </svg>
@@ -323,26 +351,34 @@ export default function AuthPage({ onAuthSuccess, onBack }) {
               </div>
 
               {role === 'authority' && (
-                <div className="auth-field">
-                  <label htmlFor="reg-dept">Municipal Department</label>
-                  <select
-                    id="reg-dept"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    disabled={loading}
-                  >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <>
+                  <div className="cl-field auth-field">
+                    <label htmlFor="reg-dept" className="cl-label">
+                      Municipal Department
+                    </label>
+                    <select
+                      id="reg-dept"
+                      className="cl-select"
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value)}
+                      disabled={loading}
+                    >
+                      {DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="cl-alert cl-alert-warning auth-approval-note">
+                    <strong>Administrator Approval Required:</strong> New municipal authority accounts remain in a pending state until an administrator approves them in the Admin Panel.
+                  </div>
+                </>
               )}
 
               <button
                 type="submit"
-                className="auth-btn-primary"
+                className="cl-btn cl-btn-primary auth-btn-primary"
                 disabled={loading}
               >
                 {loading ? 'Submitting Registration...' : 'Create Account'}

@@ -86,12 +86,17 @@ def init_db() -> None:
                 image_path TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'Pending',
                 priority TEXT,
+                priority_override_note TEXT,
+                priority_override_by TEXT,
+                priority_override_at TEXT,
                 resolution_image_path TEXT,
                 resolution_note TEXT,
                 resolved_at TEXT,
+                duplicate_of_report_id INTEGER,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+                FOREIGN KEY (duplicate_of_report_id) REFERENCES reports (id) ON DELETE SET NULL
             );
             """
         )
@@ -100,12 +105,42 @@ def init_db() -> None:
         report_columns = [row[1] for row in cursor.fetchall()]
         if "user_id" not in report_columns:
             cursor.execute("ALTER TABLE reports ADD COLUMN user_id INTEGER REFERENCES users(id);")
+        if "priority_override_note" not in report_columns:
+            cursor.execute("ALTER TABLE reports ADD COLUMN priority_override_note TEXT;")
+        if "priority_override_by" not in report_columns:
+            cursor.execute("ALTER TABLE reports ADD COLUMN priority_override_by TEXT;")
+        if "priority_override_at" not in report_columns:
+            cursor.execute("ALTER TABLE reports ADD COLUMN priority_override_at TEXT;")
         if "resolution_image_path" not in report_columns:
             cursor.execute("ALTER TABLE reports ADD COLUMN resolution_image_path TEXT;")
         if "resolution_note" not in report_columns:
             cursor.execute("ALTER TABLE reports ADD COLUMN resolution_note TEXT;")
         if "resolved_at" not in report_columns:
             cursor.execute("ALTER TABLE reports ADD COLUMN resolved_at TEXT;")
+        if "duplicate_of_report_id" not in report_columns:
+            cursor.execute("ALTER TABLE reports ADD COLUMN duplicate_of_report_id INTEGER REFERENCES reports(id);")
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS duplicate_decisions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_id INTEGER NOT NULL,
+                primary_report_id INTEGER NOT NULL,
+                decision_type TEXT NOT NULL,
+                decided_by_user_id TEXT,
+                note TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (report_id) REFERENCES reports (id) ON DELETE CASCADE,
+                FOREIGN KEY (primary_report_id) REFERENCES reports (id) ON DELETE CASCADE
+            );
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_reports_category_created ON reports (category, created_at);"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_reports_duplicate_of ON reports (duplicate_of_report_id);"
+        )
 
         cursor.execute(
             """
@@ -222,6 +257,27 @@ def get_report_by_id(report_id: int) -> Optional[Dict[str, Any]]:
         report_data["allowed_transitions"] = ALLOWED_TRANSITIONS.get(
             report_data["status"], []
         )
+        cursor.execute(
+            """
+            SELECT id, category, status, location_text, created_at
+            FROM reports
+            WHERE duplicate_of_report_id = ?
+            ORDER BY id ASC
+            """,
+            (report_id,),
+        )
+        linked = [dict(r) for r in cursor.fetchall()]
+        report_data["linked_duplicates"] = linked
+        report_data["linked_duplicates_count"] = len(linked)
+        report_data["primary_report_status"] = None
+        if report_data.get("duplicate_of_report_id"):
+            cursor.execute(
+                "SELECT status FROM reports WHERE id = ?",
+                (report_data["duplicate_of_report_id"],),
+            )
+            p_row = cursor.fetchone()
+            if p_row:
+                report_data["primary_report_status"] = p_row["status"]
         return report_data
 
 
@@ -318,8 +374,8 @@ def update_report_status(
 
 def get_statistics_summary(department: Optional[str] = None) -> Dict[str, Any]:
     """
-    Compute operational KPIs, status breakdown, category breakdown,
-    and average resolution turnaround time from the database.
+    Compute operational KPIs, status breakdown, and category breakdown
+    from the database.
     """
     with get_db_connection() as conn:
         cursor = conn.cursor()
@@ -353,35 +409,10 @@ def get_statistics_summary(department: Optional[str] = None) -> Dict[str, Any]:
             if c in category_counts:
                 category_counts[c] = r["cnt"]
 
-        # 3. Average resolution turnaround time (in hours)
-        res_filter = " WHERE status = 'Resolved' AND resolved_at IS NOT NULL"
-        res_params: List[Any] = []
-        if target_category:
-            res_filter += " AND category = ?"
-            res_params.append(target_category)
-
-        cursor.execute(f"SELECT created_at, resolved_at FROM reports{res_filter}", tuple(res_params))
-        resolved_rows = cursor.fetchall()
-        resolution_durations_sec = []
-        for row in resolved_rows:
-            try:
-                c_dt = datetime.fromisoformat(row["created_at"])
-                r_dt = datetime.fromisoformat(row["resolved_at"])
-                diff = (r_dt - c_dt).total_seconds()
-                if diff >= 0:
-                    resolution_durations_sec.append(diff)
-            except Exception:
-                continue
-
-        avg_resolution_hours = None
-        if resolution_durations_sec:
-            avg_resolution_hours = round(sum(resolution_durations_sec) / len(resolution_durations_sec) / 3600.0, 1)
-
         return {
             "total_reports": total_reports,
             "status_counts": status_counts,
             "category_counts": category_counts,
-            "average_resolution_hours": avg_resolution_hours,
             "filter_department": department,
             "filter_category": target_category,
         }
@@ -405,9 +436,15 @@ def list_reports(
         query += " AND status = ?"
         params.append(status)
     if search and search.strip():
-        query += " AND (location_text LIKE ? OR description LIKE ?)"
-        pattern = f"%{search.strip()}%"
-        params.extend([pattern, pattern])
+        term = search.strip()
+        pattern = f"%{term}%"
+        id_candidate = term.lstrip("#")
+        if id_candidate.isdigit():
+            query += " AND (id = ? OR location_text LIKE ? OR description LIKE ?)"
+            params.extend([int(id_candidate), pattern, pattern])
+        else:
+            query += " AND (location_text LIKE ? OR description LIKE ?)"
+            params.extend([pattern, pattern])
 
     query += " ORDER BY id DESC LIMIT ? OFFSET ?"
     params.extend([limit, offset])
@@ -521,6 +558,7 @@ def create_user(
         return dict(row)
 
 
+
 def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     """Retrieve user by email address."""
     clean_email = email.strip().lower()
@@ -589,4 +627,384 @@ def update_user_status(user_id: int, new_status: str) -> Dict[str, Any]:
         cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
         row = cursor.fetchone()
         return dict(row)
+
+
+def list_duplicate_candidate_pool(
+    category: Optional[str] = None,
+    max_days: int = 30,
+    exclude_rejected: bool = False,
+) -> List[Dict[str, Any]]:
+    """Fetch recent, non-duplicate reports (optionally filtered by category) directly from SQLite."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max_days)).isoformat()
+    query = """
+        SELECT id, category, description, location_text, latitude, longitude,
+               status, duplicate_of_report_id, created_at
+        FROM reports
+        WHERE duplicate_of_report_id IS NULL
+          AND created_at >= ?
+    """
+    params: List[Any] = [cutoff]
+    if category:
+        query += " AND category = ?"
+        params.append(category)
+    if exclude_rejected:
+        query += " AND status != 'Rejected'"
+    query += " ORDER BY id DESC"
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(query, tuple(params))
+        return [dict(r) for r in cursor.fetchall()]
+
+
+def get_all_dismissed_duplicate_pairs() -> List[tuple]:
+    """Return all (report_id, primary_report_id) pairs dismissed by authorities."""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT report_id, primary_report_id
+            FROM duplicate_decisions
+            WHERE decision_type = 'dismissed'
+            """
+        )
+        return [(int(r["report_id"]), int(r["primary_report_id"])) for r in cursor.fetchall()]
+
+
+def get_dismissed_duplicate_ids(report_id: int) -> List[int]:
+    """Return primary_report_ids that were dismissed as duplicate suggestions for report_id."""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT primary_report_id
+            FROM duplicate_decisions
+            WHERE report_id = ? AND decision_type = 'dismissed'
+            """,
+            (report_id,),
+        )
+        return [int(r["primary_report_id"]) for r in cursor.fetchall()]
+
+
+def link_duplicate_report(
+    report_id: int,
+    primary_report_id: int,
+    decided_by_user_id: Optional[str] = None,
+    note: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Link report_id as a duplicate of primary_report_id while preserving the original report.
+    Transitions report_id to 'Rejected' (when allowed) with a citizen follow-up note.
+    """
+    if report_id == primary_report_id:
+        raise ValueError("A report cannot be marked as a duplicate of itself.")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    follow_up_note = (
+        note.strip()
+        if note and note.strip()
+        else f"Marked as duplicate of Report #{primary_report_id}. Please follow up on Report #{primary_report_id} for ongoing updates."
+    )
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM reports WHERE id = ?", (report_id,))
+        dup_row = cursor.fetchone()
+        if not dup_row:
+            raise ValueError(f"Report with ID {report_id} does not exist.")
+
+        cursor.execute("SELECT * FROM reports WHERE id = ?", (primary_report_id,))
+        primary_row = cursor.fetchone()
+        if not primary_row:
+            raise ValueError(f"Primary report with ID {primary_report_id} does not exist.")
+
+        primary_data = dict(primary_row)
+        if primary_data.get("duplicate_of_report_id"):
+            raise ValueError(
+                f"Report #{primary_report_id} is itself linked as a duplicate of Report #{primary_data['duplicate_of_report_id']}."
+            )
+
+        dup_data = dict(dup_row)
+        old_status = dup_data["status"]
+        new_status = old_status
+
+        if old_status != "Rejected" and "Rejected" in ALLOWED_TRANSITIONS.get(old_status, []):
+            new_status = "Rejected"
+            cursor.execute(
+                """
+                UPDATE reports
+                SET duplicate_of_report_id = ?, status = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (primary_report_id, new_status, now_iso, report_id),
+            )
+            cursor.execute(
+                """
+                INSERT INTO status_history (report_id, old_status, new_status, changed_by_user_id, note, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    report_id,
+                    old_status,
+                    new_status,
+                    str(decided_by_user_id) if decided_by_user_id is not None else None,
+                    follow_up_note,
+                    now_iso,
+                ),
+            )
+        else:
+            cursor.execute(
+                """
+                UPDATE reports
+                SET duplicate_of_report_id = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (primary_report_id, now_iso, report_id),
+            )
+
+        cursor.execute(
+            """
+            INSERT INTO duplicate_decisions (report_id, primary_report_id, decision_type, decided_by_user_id, note, created_at)
+            VALUES (?, ?, 'linked', ?, ?, ?)
+            """,
+            (
+                report_id,
+                primary_report_id,
+                str(decided_by_user_id) if decided_by_user_id is not None else None,
+                follow_up_note,
+                now_iso,
+            ),
+        )
+        conn.commit()
+
+    return get_report_by_id(report_id)
+
+
+def dismiss_duplicate_suggestion(
+    report_id: int,
+    primary_report_id: int,
+    decided_by_user_id: Optional[str] = None,
+    note: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Record that a duplicate suggestion between report_id and primary_report_id was dismissed."""
+    if report_id == primary_report_id:
+        raise ValueError("Report IDs must be distinct.")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM reports WHERE id IN (?, ?)", (report_id, primary_report_id))
+        found = {r["id"] for r in cursor.fetchall()}
+        if report_id not in found or primary_report_id not in found:
+            raise ValueError("One or both specified reports do not exist.")
+
+        cursor.execute(
+            """
+            INSERT INTO duplicate_decisions (report_id, primary_report_id, decision_type, decided_by_user_id, note, created_at)
+            VALUES (?, ?, 'dismissed', ?, ?, ?)
+            """,
+            (
+                report_id,
+                primary_report_id,
+                str(decided_by_user_id) if decided_by_user_id is not None else None,
+                note.strip() if note else "Dismissed duplicate suggestion",
+                now_iso,
+            ),
+        )
+        conn.commit()
+
+    return {"status": "dismissed", "report_id": report_id, "primary_report_id": primary_report_id}
+
+
+def unlink_duplicate_report(
+    report_id: int,
+    decided_by_user_id: Optional[str] = None,
+    note: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Unlink a report previously marked as a duplicate and record the audit decision."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM reports WHERE id = ?", (report_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError(f"Report with ID {report_id} does not exist.")
+        report = dict(row)
+        primary_id = report.get("duplicate_of_report_id")
+        if not primary_id:
+            raise ValueError(f"Report #{report_id} is not currently linked as a duplicate.")
+
+        cursor.execute(
+            """
+            UPDATE reports
+            SET duplicate_of_report_id = NULL, updated_at = ?
+            WHERE id = ?
+            """,
+            (now_iso, report_id),
+        )
+        cursor.execute(
+            """
+            INSERT INTO duplicate_decisions (report_id, primary_report_id, decision_type, decided_by_user_id, note, created_at)
+            VALUES (?, ?, 'unlinked', ?, ?, ?)
+            """,
+            (
+                report_id,
+                primary_id,
+                str(decided_by_user_id) if decided_by_user_id is not None else None,
+                note.strip() if note else f"Unlinked from primary Report #{primary_id}",
+                now_iso,
+            ),
+        )
+        conn.commit()
+
+    return get_report_by_id(report_id)
+
+
+def get_linked_duplicates_counts_map(report_ids: List[int]) -> Dict[int, int]:
+    """Batch-fetch linked duplicate counts for a list of primary report IDs."""
+    if not report_ids:
+        return {}
+    placeholders = ",".join("?" for _ in report_ids)
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT duplicate_of_report_id AS primary_id, COUNT(*) AS cnt
+            FROM reports
+            WHERE duplicate_of_report_id IN ({placeholders})
+            GROUP BY duplicate_of_report_id
+            """,
+            tuple(report_ids),
+        )
+        return {int(r["primary_id"]): int(r["cnt"]) for r in cursor.fetchall()}
+
+
+def set_report_priority_override(
+    report_id: int,
+    priority: str,
+    note: str,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Manually override a report's priority tier with a compulsory audit reason."""
+    allowed = {"Critical", "High", "Medium", "Low"}
+    if priority not in allowed:
+        raise ValueError(f"Invalid priority '{priority}'. Allowed values: Critical, High, Medium, Low.")
+    clean_note = (note or "").strip()
+    if len(clean_note) < 5:
+        raise ValueError("A reason note of at least 5 characters is compulsory when overriding priority.")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, status FROM reports WHERE id = ?", (report_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError(f"Report with ID {report_id} does not exist.")
+        current_status = row["status"]
+
+        cursor.execute(
+            """
+            UPDATE reports
+            SET priority = ?,
+                priority_override_note = ?,
+                priority_override_by = ?,
+                priority_override_at = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                priority,
+                clean_note,
+                str(user_id) if user_id is not None else None,
+                now_iso,
+                now_iso,
+                report_id,
+            ),
+        )
+        cursor.execute(
+            """
+            INSERT INTO status_history (report_id, old_status, new_status, changed_by_user_id, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                report_id,
+                current_status,
+                current_status,
+                str(user_id) if user_id is not None else None,
+                f"Priority manually overridden to {priority}: {clean_note}",
+                now_iso,
+            ),
+        )
+        conn.commit()
+
+    return get_report_by_id(report_id)
+
+
+def clear_report_priority_override(
+    report_id: int,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Clear a manual priority override so the report reverts to rule-based prioritization."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, status FROM reports WHERE id = ?", (report_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError(f"Report with ID {report_id} does not exist.")
+        current_status = row["status"]
+
+        cursor.execute(
+            """
+            UPDATE reports
+            SET priority = NULL,
+                priority_override_note = NULL,
+                priority_override_by = NULL,
+                priority_override_at = NULL,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (now_iso, report_id),
+        )
+        cursor.execute(
+            """
+            INSERT INTO status_history (report_id, old_status, new_status, changed_by_user_id, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                report_id,
+                current_status,
+                current_status,
+                str(user_id) if user_id is not None else None,
+                "Priority override cleared; reverted to rule-based prioritization.",
+                now_iso,
+            ),
+        )
+        conn.commit()
+
+    return get_report_by_id(report_id)
+
+
+def delete_report_by_id(report_id: int) -> Dict[str, Any]:
+    """Permanently delete a report by ID (Admin-only operation)."""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, image_path, resolution_image_path FROM reports WHERE id = ?",
+            (report_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError(f"Report with ID {report_id} does not exist.")
+        deleted_info = dict(row)
+
+        cursor.execute(
+            "UPDATE reports SET duplicate_of_report_id = NULL WHERE duplicate_of_report_id = ?",
+            (report_id,),
+        )
+        cursor.execute("DELETE FROM reports WHERE id = ?", (report_id,))
+        conn.commit()
+        return deleted_info
+
+
 

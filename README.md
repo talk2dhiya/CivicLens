@@ -61,3 +61,34 @@ CivicLens/
    npm run dev
    ```
 4. Access the web app at `http://localhost:5173`.
+
+
+---
+
+## Key Features
+
+- **Citizen Reporting & Location Picker**: Submit reports across 5 categories (`Road Damage / Potholes`, `Water Leakage`, `Garbage Overflow`, `Flooding / Waterlogging`, `Broken Streetlights`) with compulsory photo evidence, EXIF GPS extraction, Nominatim address search/reverse geocoding, browser GPS, and an interactive Leaflet map pin.
+- **Duplicate Detection**: Pre-submission duplicate warnings for citizens (`Follow Existing Report` or `File Anyway`), dashboard-level **Potential Duplicates** review for authorities/admins, and per-report `Mark as Duplicate`, `Dismiss`, and `Unlink` actions.
+- **Rule-Based Priority Assessment**: Transparent 0–100 priority scoring for authorities and admins with manual priority override and revert support.
+- **Map & Hotspots Explorer**: Geolocated report markers, category/status/time-range filters, DBSCAN spatial density cluster overlays, and cluster drill-down modals.
+- **Operations Dashboard & Admin Panel**: Department-scoped and citywide report queues, compulsory after-repair photographic resolution evidence, Admin-only report deletion, and authority account approval/disablement.
+
+---
+
+## Environment Configuration
+
+Copy `.env.example` to `.env` before running the backend in production or custom environments:
+
+```bash
+cp .env.example .env
+```
+
+Set `CIVICLENS_JWT_SECRET` and `CIVICLENS_ADMIN_PASSWORD` in `.env` (never commit `.env` to Git).
+
+---
+
+## Running Tests
+
+```bash
+.venv\Scripts\python.exe -m pytest tests/ -v
+```
