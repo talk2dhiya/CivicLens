@@ -1319,7 +1319,7 @@ function App() {
                                 {sugg.status}
                               </span>
                               <span className="case-match-text cl-tabular">
-                                {sugg.score}% Match
+                                {Math.min(100, Math.max(0, Math.round(sugg.score || 0)))}% Match
                               </span>
                             </div>
                             <div className="case-sugg-loc">{sugg.location_text}</div>
@@ -2089,7 +2089,9 @@ function App() {
                               <span className={`status-badge ${getStatusClass(match.status)}`}>
                                 {match.status}
                               </span>
-                              <span className="duplicate-score-pill cl-tabular">{match.score}% Match</span>
+                              <span className="duplicate-score-pill cl-tabular">
+                                {Math.min(100, Math.max(0, Math.round(match.score || 0)))}% Match
+                              </span>
                             </div>
                             <div className="duplicate-sugg-loc">{match.location_text}</div>
                             <div className="duplicate-sugg-reasons">{match.reasons.join(' · ')}</div>

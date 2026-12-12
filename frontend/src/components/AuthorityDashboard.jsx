@@ -584,13 +584,13 @@ export default function AuthorityDashboard({ token, currentUser, onSelectReport 
                 pair.primary_description && pair.primary_description.length > 140
                   ? `${pair.primary_description.slice(0, 137)}...`
                   : pair.primary_description || 'No description provided.'
-              const matchPct = Math.round((pair.score || 0) * 100)
+              const matchPct = Math.min(100, Math.max(0, Math.round(pair.score || 0)))
               const reasonSummary =
                 Array.isArray(pair.reasons) && pair.reasons.length > 0
                   ? pair.reasons.join(' · ')
                   : pair.distance_meters != null
                   ? `${Math.round(pair.distance_meters)}m apart`
-                  : `${Math.round((pair.text_similarity || 0) * 100)}% text similarity`
+                  : `${Math.min(100, Math.max(0, Math.round(pair.text_similarity || 0)))}% text similarity`
 
               return (
                 <div

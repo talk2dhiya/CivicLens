@@ -198,12 +198,16 @@ export default function LocationPickerMap({
         <MapContainer
           center={currentPos}
           zoom={hasCoords ? 15 : defaultZoom}
+          minZoom={3}
+          maxZoom={19}
           style={{ height: '100%', width: '100%' }}
           scrollWheelZoom={false}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxNativeZoom={18}
+            maxZoom={19}
           />
 
           <MapClickHandler onSelectLocation={onChange} />

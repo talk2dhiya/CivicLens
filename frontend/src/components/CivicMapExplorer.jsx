@@ -498,11 +498,15 @@ export default function CivicMapExplorer({ onSelectReport }) {
         <MapContainer
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
+          minZoom={3}
+          maxZoom={19}
           className="map-leaflet-canvas"
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxNativeZoom={18}
+            maxZoom={19}
             eventHandlers={{
               tileerror: () => setTileError(true),
               tileload: () => setTileError(false),
@@ -520,15 +524,13 @@ export default function CivicMapExplorer({ onSelectReport }) {
                   <Circle
                     center={[hotspot.centroid.latitude, hotspot.centroid.longitude]}
                     radius={hotspot.radius_meters}
+                    interactive={false}
                     pathOptions={{
                       color: isSelected ? '#7f1d1d' : '#991b1b',
                       fillColor: '#dc2626',
                       fillOpacity: isSelected ? 0.24 : 0.12,
                       weight: isSelected ? 2.5 : 1.5,
                       dashArray: isSelected ? undefined : '5, 5',
-                    }}
-                    eventHandlers={{
-                      click: () => setInspectedHotspot(hotspot),
                     }}
                   />
 
